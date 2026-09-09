@@ -21,7 +21,7 @@ pip install hfm
 ### Option 3: from source
 
 ```sh
-git clone <repo-url> && cd hfm
+git clone https://github.com/wraithen0/hfm.git && cd hfm
 pipx install .
 ```
 
