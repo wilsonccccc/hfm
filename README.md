@@ -1,49 +1,72 @@
 # hfm — multi-account Hugging Face manager
 
-Manage multiple Hugging Face accounts, their repos and Spaces from one CLI, and expose the same operations to AI agents over MCP. Auth uses HF's native **OAuth device flow** (no tokens pasted into dotfiles), tokens are stored locally with `0600` permissions and auto-refreshed.
-
-## Install
-
-### Option 1: pipx (recommended — standalone, no venv needed)
+Choose the Hugging Face account **per command** without switching the default. List work datasets and personal models side by side, or use the same aliases in a local MCP client.
 
 ```sh
-pipx install hfm
+hfm repos list -a work -t dataset
+hfm repos list -a personal -t model
 ```
 
-That's it. `hfm` is now on your PATH, running in its own isolated environment.
+Use the [official `hf` CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli) if switching the active account with `hf auth switch` is enough. hfm is an independent [PulseOnix](https://pulseonix.xyz/about/) project, not a replacement for every Hub command. It keeps its own aliases and requires a public OAuth app to connect accounts.
 
-### Option 2: pip
+[Try the browser walkthrough](https://pulseonix.xyz/projects/hfm/) · [Two-account guide](https://pulseonix.xyz/blog/hugging-face-multiple-accounts/) · [PyPI](https://pypi.org/project/hfm/)
+
+## Try it without an account
+
+Use Python 3.10 or newer. With [uv](https://docs.astral.sh/uv/), run it once without a permanent install:
 
 ```sh
-pip install hfm
+uvx hfm@0.1.2 account list
 ```
 
-### Option 3: from source
+For a standalone command, use [pipx](https://pipx.pypa.io/stable/installation/):
 
 ```sh
-git clone https://github.com/wraithen0/hfm.git && cd hfm
-pipx install .
+pipx install hfm==0.1.2
+hfm account list
+hfm repos list --help
 ```
+
+A fresh configuration prints `No accounts linked.` You can also inspect the MCP tools before connecting to the Hub. This Bash example sends two requests to the local server; it does not call a tool.
+
+```bash
+hfm mcp --read-only <<'JSON'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"quickstart","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+JSON
+```
+
+The second response lists `list_accounts`, `whoami`, `list_repos` and `repo_info`. For a source install, run `pipx install .` from the repository root.
 
 ## Setup
 
 1. Create a **public OAuth app** (no client secret) at <https://huggingface.co/settings/applications/new>. It needs the device-code flow; no redirect URI is required for device flow. Copy the **Client ID**.
 
-2. Register it and link an account:
+2. In Bash, register the public client ID and link your two accounts with read permissions. Check which account is signed into the browser before approving each prompt.
 
-```sh
-hfm account register-oauth <client-id>
-hfm account add personal                 # opens browser, shows a device code
-hfm account add work --default
+```bash
+read -r -p 'Public client ID: ' client_id
+hfm account register-oauth "$client_id"
+hfm account add personal --scopes 'openid profile read-repos read-memberships'
+hfm account add work --scopes 'openid profile read-repos read-memberships' --default
 ```
 
-Scopes default to `openid profile email read-repos write-repos manage-repos read-memberships`. Pass `--scopes` to request fewer (e.g. `read-repos` only). For agent-only credentials, prefer `contribute-repos` (agent can only touch repos it created).
+`personal` and `work` are local labels. Without `-a`, hfm uses the default (`work` here). With `-a personal`, only that command uses the other account. The default scopes without `--scopes` are broader and include write access.
 
-3. Use it:
+3. Verify the aliases and compare the Space owners. Shared organization repositories can appear in both lists.
 
 ```sh
 hfm account list
-hfm repos list -a work -t dataset
+hfm repos list -a personal -t space
+hfm repos list -a work -t space
+```
+
+## Repository management
+
+These are separate examples, not setup steps. Write operations require additional permissions on the target repository.
+
+```sh
 hfm repos create myorg/my-model -a work
 hfm repos upload ./checkpoints myorg/my-model -a work
 hfm repos download myorg/my-model -t dataset --local-dir ./ds
@@ -81,7 +104,7 @@ Add to an MCP client (e.g. Claude Desktop / any stdio-capable client):
 
 - `--read-only` / `HFM_READ_ONLY=1` — write tools are not registered at all.
 - `delete_repo` is only exposed when `HFM_ALLOW_DESTRUCTIVE=1` (or `allow_destructive: true` in the config file). The CLI's `hfm repos delete` requires the same.
-- Every agent-triggered call is appended to `~/.config/hfm/audit.log` as a JSON line (tool, account, args, timestamp).
+- Account-backed MCP operations write to `~/.config/hfm/audit.log`. Keep that local log private.
 
 Config lives in `~/.config/hfm/` (override with `HFM_CONFIG_DIR`): `config.json` (default account, OAuth client id), `tokens.json` (0600), `audit.log`.
 

@@ -12,6 +12,8 @@ import sys
 import traceback
 from typing import Any, Callable
 
+from . import __version__
+
 
 class Tool:
     def __init__(self, name: str, description: str, fn: Callable, params_schema: dict):
@@ -24,7 +26,7 @@ class Tool:
 class MCPServer:
     def __init__(self, name: str):
         self.name = name
-        self.version = "0.1.0"
+        self.version = __version__
         self._tools: dict[str, Tool] = {}
 
     def tool(self, name: str, description: str, params_schema: dict | None = None):
